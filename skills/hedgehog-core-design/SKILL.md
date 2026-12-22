@@ -5,31 +5,27 @@ description: Use only when no flagged core fits a project that is still building
 
 # Hedgehog Core Design
 
-Designs a core definition for a project no shipped core fits.
-Hedgehog decides the architecture here — the stack, the layers, their
-order, their file scope, their verification — and shows it back for
-confirmation. The user is asked about their product, never asked to pick
-a stack or design layers; a person who could name the right stack and
-layer sequence unprompted wouldn't need a build discipline to enforce it.
+Designs a core definition for a project no shipped core fits. Hedgehog
+decides the architecture here (stack, layers, order, file scope,
+verification) and shows it back for confirmation. The user is asked about
+their product, never to pick a stack or design layers.
 
-The output is one file, `.hedgehog/core.yaml`, in the exact format
-shipped cores use (enforced by `hedgehog core check`; field reference:
+The output is one file, `.hedgehog/core.yaml`, in the format shipped cores
+use (`hedgehog core check` enforces it; field reference:
 https://github.com/skyf0xx/hedgehog/blob/master/AUTHORING-CORES.md).
-Everything else this skill produces is rationale, and rationale goes to
-`.hedgehog/core-design.md`, not into `core.yaml` — the loader parses a
+Rationale goes to `.hedgehog/core-design.md`, since the loader parses a
 narrow YAML subset and throws on anything outside it.
 
 ## When this runs
 
-After `hedgehog-planning-intake`'s Phase 0, not before. An architecture
-can't be designed from a one-line project description: the drivers that
-decide it — persistence, concurrency, deployment target, integration
-surface — are exactly what BMAD's brief and PRD elicit. So `planner`'s
-Phase 0 reaches outcome 3 ("No flagged core fits, but something is
-being built"), runs the BMAD shelf in full, then opens this
-skill against that archive. Intent mining follows this skill, not the
-other way round — the layer sequence has to exist before `hedgehog plan`
-can compile anything against it.
+After `hedgehog-planning-intake`'s Phase 0: an architecture can't be
+designed from a one-line description, and the drivers that decide it
+(persistence, concurrency, deployment target, integration surface) are what
+BMAD's brief and PRD elicit. `planner`'s Phase 0 reaches outcome 3 ("No
+flagged core fits, but something is being built"), runs the BMAD shelf in
+full, then opens this skill against that archive. Intent mining follows,
+since the layer sequence must exist before `hedgehog plan` compiles against
+it.
 
 ## Step 1 — name the system shape
 
@@ -40,11 +36,10 @@ game, an infrastructure/deploy tool. Pick the dominant one. A project
 with several surfaces has one primary system and the rest are layers
 inside it, not co-equal architectures.
 
-This is the step that catches a misrouted Phase 0. If the shape you land
-on is "a web app with a database behind it," that is `full-stack-app` and
-you should say so and route back rather than author a near-copy of a
-shipped core under a new name. The same goes for a marketing page that
-grew a second page — still `landing-page`.
+This step catches a misrouted Phase 0: "a web app with a database behind
+it" is `full-stack-app`, and a marketing page that grew a second page is
+still `landing-page`. Say so and route back instead of authoring a
+near-copy of a shipped core.
 
 ## Step 2 — pick the stack
 
@@ -65,34 +60,22 @@ API surface — comes before the layers that build against it, the way
 and by risk third (where two layers are still tied, build the one that
 would invalidate the other if it went wrong first).
 
-Start from the blueprint for the chosen system shape — a starting
-sequence, not a fixed one. Each blueprint names where it's safe to add,
-merge, or drop a layer for the project at hand, and the one boundary that
-has to hold whatever else changes; treat those adaptation points as
-expected, not as exceptions. Record which blueprint was used and what
-changed from it in `core-design.md`'s rationale (Step 6).
+Start from the blueprint for the chosen system shape: a starting sequence.
+Each blueprint names where it's safe to add, merge, or drop a layer and the
+one boundary that has to hold; adapting at those points is expected. Record
+the blueprint used and what changed in `core-design.md` (Step 6).
 
-Each blueprint also opens with a `pattern:` line — the architecture its
-base sequence asserts, named for the reason its own "Boundary that must
-hold" section states. **Carry it forward, never copy it blind**: it
-describes the blueprint's *unadapted* sequence, and adaptation is
-expected here (above). Re-derive the pattern against the sequence this
-step actually produces once adaptation points are applied — merging
-`io-adapter` into `domain` on `cli.md`, for instance, collapses the exact
-boundary that made the blueprint's declared value true, and the adapted
-sequence needs its own answer, not the blueprint's leftover label. A
-shape off the table (no blueprint) gets no starting `pattern` either —
-derive one from the sequence this step produces, by the same
-reasoning the blueprints themselves use: name the single layer (if any)
-the design isolates as pure and testable without a real boundary, or the
-single layer everything else depends on and nothing depends outward
-from — that's `hexagonal`. A strict, ordered sequence with no such layer
-singled out is `layered`. Neither reduces cleanly — most commonly, no
-single layer is more "the domain" than any other — get `none`; it costs
-nothing and is honest. This is the same judgment call Step 4 makes for
-`vertical-slice` (below) and `hedgehog-adopt` makes when observing
-rather than designing — one answer, reached the same way,
-regardless of which of the three ever writes it.
+Each blueprint opens with a `pattern:` line, the architecture its
+unadapted sequence asserts. **Re-derive it against the sequence this step
+produces**: merging `io-adapter` into `domain` on `cli.md`, for instance,
+collapses the boundary that made the declared value true. A shape off the
+table gets no starting `pattern` and derives one the same way: the single
+layer the design isolates as pure and testable, or the one everything
+depends on and nothing depends outward from, is `hexagonal`; a strict
+ordered sequence with no such layer is `layered`; where neither reduces
+cleanly (no layer is more "the domain" than another) it is `none`, which is
+honest and costs nothing. Step 4 makes the same call for `vertical-slice`
+and `hedgehog-adopt` makes it when observing.
 
 | System shape | Blueprint |
 |---|---|
@@ -106,9 +89,8 @@ regardless of which of the three ever writes it.
 | Game | [blueprints/game.md](blueprints/game.md) |
 | Infra / deploy tool | [blueprints/infra-deploy-tool.md](blueprints/infra-deploy-tool.md) |
 
-A shape off this table gets no starting sequence — derive layers directly
-from this step's rules and the BMAD brief, and name that in
-`core-design.md` as a judgment call, the same as an off-table stack.
+A shape off this table derives its layers from this step's rules and the
+BMAD brief, named in `core-design.md` as a judgment call.
 
 Three rules with teeth, on every blueprint and every derived sequence
 alike:
@@ -116,24 +98,20 @@ alike:
 - **A layer with no executable verification is not a layer.** Fold it
   into its neighbour or drop it. `verify: manually inspect` is not a
   verify command, and the loader rejects an empty one outright.
-- **A layer whose file scope overlaps another layer's must be rejected,
-  full stop.** Scope is what stops step N from quietly rewriting step
-  N−1's work, and it's also what the scheduler reads to decide two tasks
-  can run concurrently (`conflict.mjs`) — overlapping globs break both at
-  once. The loader does not check this for you: it only rejects a missing
-  scope and, on a module-axis core, a layer whose scope omits
-  `{module}`; it does not scan every pair of layers for a collision.
-  Check every layer's scope glob against every other layer's by hand
-  before Step 5, not just against its immediate neighbour.
+- **A layer whose file scope overlaps another layer's is rejected.** Scope
+  stops step N from rewriting step N−1's work and is what the scheduler
+  reads to run tasks concurrently (`conflict.mjs`), so an overlap breaks
+  both. The loader rejects only a missing scope and, on a module-axis core,
+  a scope that omits `{module}`; it scans no pairs. Check every layer's
+  glob against every other's before Step 5, not just its neighbour's.
 - **Don't reproduce a shipped core's sequence under new names.** If
   schema → contract → repository → service → controller is genuinely
   right, Phase 0 picked the wrong outcome.
 
-Four to seven layers is the usual range. Fewer than three means the
-project probably wanted a shipped core or no core at all; more than eight
-means several layers are one layer with internal steps. This list isn't
-final until Step 4 — a module axis can still add a cross-cutting layer to
-it.
+Four to seven layers is the usual range: fewer than three suggests a
+shipped core or none, and more than eight means several layers are one
+layer with internal steps. The list isn't final until Step 4, where a module
+axis can add a cross-cutting layer.
 
 ## Step 4 — decide the module axis
 
@@ -158,24 +136,19 @@ Every run: read `references/step-05-core-yaml.md` for writing `.hedgehog/core.ya
 ## Step 6 — write `.hedgehog/core-design.md`
 
 The rationale the engine doesn't read but the project needs: the system
-shape and why, the stack and why (the default it came from, or the named
-constraint that justified a substitution), the composition/error/config/
-entrypoint decisions from Step 2, the layer blueprint used and what
-changed from it (or, off-table, that layers were derived directly and
-why), the layers with a line each on what they own and why they sit where
-they do, the module-axis decision, `pattern` and why (the blueprint's own
-value if carried forward unchanged, or what about the adapted sequence
-changed it — the same one-line reasoning each blueprint states next to
-its own `pattern:` line), and anything left unresolved. Written
-once, archival, never edited after — the same stance `.hedgehog/BMAD/`
-takes. Later changes to the architecture are Correction Protocol entries
-in the commit log, not edits here.
+shape and why; the stack and why (its default, or the constraint that
+justified a substitution); Step 2's composition/error/config/entrypoint
+decisions; the blueprint used and what changed (or that layers were derived
+directly, and why); a line per layer on what it owns and why it sits where
+it does; the module-axis decision; `pattern` and why (the blueprint's value,
+or what about the adapted sequence changed it); and anything unresolved.
+Written once and archival, like `.hedgehog/BMAD/`; later architecture
+changes are Correction Protocol entries in the commit log.
 
 ## Confirm & Lock
 
-Authoring a core is the most consequential decision in a Hedgehog project
-— every task the graph ever compiles walks this sequence — and it's cheap
-to change only until the file lands. Hard stop.
+Every task the graph ever compiles walks this sequence, and it is cheap to
+change only until the file lands. Hard stop.
 
 🔒 **Confirm & Lock**. Show, in full, not condensed:
 
@@ -218,16 +191,10 @@ Then state plainly what happens on confirmation, before it happens:
 > a Correction Protocol entry after. Confirm to proceed, or tell me what
 > to change.
 
-Wait for an explicit go-ahead. A revision here is another design pass —
-update the draft, re-run this stage, write nothing until the confirmation
-holds. Once confirmed and written, control returns to `planner`, which
-runs `hedgehog-planning-intake`'s Phase 1 mining against this core the
-same way it would against a shipped one, then hands off to `bootstrap`.
-
-This skill's job ends at the design artifacts — `core.yaml` and
-`core-design.md` are text, written by editing files. `hedgehog init`
-lands the shared agents/skills/build-graph payload regardless of core, so
-the workspace this design describes is still `bootstrap`'s to generate:
-`hedgehog-bootstrap-authored-core` runs the stack's own generator and
-installs it, a separate step, once Phase 1 mining and Confirm & Lock have
-both landed.
+Wait for an explicit go-ahead. A revision is another design pass: update
+the draft and re-run this stage, writing nothing until confirmation holds.
+Once confirmed and written, control returns to `planner`, which runs
+`hedgehog-planning-intake`'s Phase 1 mining against this core and hands off
+to `bootstrap`. This skill's job ends at the two design files; the workspace
+is `hedgehog-bootstrap-authored-core`'s to generate once Phase 1 mining and
+Confirm & Lock have landed.
