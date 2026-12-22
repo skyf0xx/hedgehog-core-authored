@@ -5,64 +5,49 @@ description: Use for every unit of work on an authored core (`.hedgehog/core.yam
 
 # Hedgehog Authored Loop
 
-The operating loop for a project on an authored-shaped core: `hedgehog
-claim` reserves the packet(s) for ready layers, `layer-eng` builds each,
-`hedgehog verify` gates and commits it. The build graph
-(`.hedgehog/hedgehog.db`) is the live list — query it via `hedgehog
-status`/`hedgehog ready`, never re-derive state from prose.
-
-`hedgehog-orchestrating` owns the core-neutral loop: the cycle, the
-Test-depth and review rule, the Friction log, the Correction Protocol and
-its Post-build entry, the Stop Condition, and the Graph exits. This skill
-names the agent that builds each layer and adds what is specific to an
-authored core.
+The operating loop for a project on an authored-shaped core. The build
+graph (`.hedgehog/hedgehog.db`) is the live list: `hedgehog status` and
+`hedgehog ready`, never prose. `hedgehog-orchestrating` owns the
+core-neutral loop (cycle, Test-depth and review rule, Friction log,
+Correction Protocol and Post-build entry, Stop Condition, Graph exits);
+this skill names the agent that builds each layer and adds what is specific
+to an authored core.
 
 ## Where this core's shape lives
 
-Two files carry the layer sequence, and both are locked:
-**`.hedgehog/core.yaml`** is the design authority; **`.hedgehog/
-core-design.md`** is the rationale: system shape, stack, what each layer
-owns and why it sits where it does, and the module-axis decision.
-
-`.hedgehog/core.yaml` is what the compiler and every command below
-actually read. Read `core-design.md` at the start of a session to know
-what this project is — `layer-eng` reads it before writing any layer.
+Two locked files carry the layer sequence: **`.hedgehog/core.yaml`** is
+the design authority the compiler reads, and **`.hedgehog/core-design.md`**
+is the rationale (system shape, stack, what each layer owns, and the
+module-axis decision). Read `core-design.md` at session start;
+`layer-eng` reads it before writing any layer.
 
 ### core.yaml vs. the packet
 
-`hedgehog plan` **copies** each layer's scope globs, verify command and
-commit message onto every task row when it compiles. From that moment
-the row — which is what the packet shows — is what `hedgehog claim` hands
-out and what `hedgehog verify` gates against. `core.yaml` is no longer
-consulted for a task that already exists.
-
-So an edit to `core.yaml` after `plan` has run does **not** reach
-already-compiled tasks, and re-running `hedgehog plan` won't apply it
-either: compiling an intent flips it to `active`, and `plan` only reads
-`proposed`/`planned` intents, so it reports "0 intent(s) compiled" and
-changes nothing.
-
-If the packet and `core.yaml` disagree, the packet is what your work will
-actually be judged by. Reconcile, don't pick a winner:
+`hedgehog plan` copies each layer's scope globs, verify command and commit
+message onto every task row when it compiles. The row, which the packet
+shows, is what `hedgehog claim` hands out and `hedgehog verify` gates
+against; `core.yaml` is not consulted again for an existing task. An edit
+to `core.yaml` after `plan` therefore does not reach compiled tasks, and
+re-running `hedgehog plan` changes nothing either: compiling flips an
+intent to `active` and `plan` reads only `proposed`/`planned` intents, so it
+reports "0 intent(s) compiled". When they disagree the packet is what the
+work is judged by, so reconcile:
 
 1. `hedgehog status` prints a **DRIFT** section: every task whose
    compiled fields no longer match `core.yaml`, field by field, with
    `core.yaml`'s value against the task's.
-2. `hedgehog plan --recompile` rewrites those fields from the current
-   `core.yaml` on tasks nothing has acted on yet (`proposed`, `planned`,
-   `ready`), and refuses `building`, `verifying`, `complete` and
-   `blocked` tasks, naming each and why. `--dry-run` previews it;
-   `--include-blocked` opts in the blocked ones (their working-tree work
-   was done against the old scope, so check it after);  `--strict` exits
-   non-zero when drift remains.
-3. Drift `--recompile` won't touch — a task already built or committed, a
-   layer dropped from `core.yaml`, a changed `depends_on` — is a
-   Correction Protocol case (below), not a field rewrite.
+2. `hedgehog plan --recompile` rewrites those fields from `core.yaml` on
+   tasks nothing has acted on (`proposed`, `planned`, `ready`) and refuses
+   `building`, `verifying`, `complete` and `blocked` tasks, naming each
+   (`src/db/plan.mjs`, `repro/recompile-refuses-started-tasks.mjs`).
+   `--dry-run` previews, `--include-blocked` opts in blocked tasks (check
+   their work after, since it was done against the old scope), `--strict`
+   exits non-zero while drift remains.
+3. Drift it won't touch (a built or committed task, a dropped layer, a
+   changed `depends_on`) is a Correction Protocol case, not a field rewrite.
 
-Never patch a task row in SQLite by hand to work around this. The DB is
-derived and gitignored; `hedgehog db rebuild` re-derives every task from
-`core.yaml` and the committed intents, so a hand-patched row silently
-disappears on the next rebuild or fresh clone.
+A hand-patched task row disappears on the next `hedgehog db rebuild`, which
+re-derives tasks from `core.yaml` and the committed intents.
 
 ## Module axis
 
@@ -76,95 +61,60 @@ disappears on the next rebuild or fresh clone.
 - **Linear chain** — one pass total, one task per layer, no `module`
   dimension. The project is built once, front to back.
 
-`hedgehog claim` handles both — it reserves whatever is ready. This
-matters for reading `hedgehog status`: on a module axis, "done" means
-every intent completed every layer, not the last layer completed once.
-
-Concurrent execution pays off on a module axis and not on a linear chain.
-Intents are independent of each other, so their layer tasks can be
-claimed and built together whenever the scheduler's conflict predicate
-clears them — `hedgehog claim --count N --owner <owner>` can return more
-than one task at a time. A linear chain has only one task ready at any
-point, so `hedgehog claim --count N` naturally returns 1 regardless of
-`N`; fan-out buys nothing there. This is a factor in the module-axis-vs-
-linear-chain choice `hedgehog-core-design`'s Step 4 makes, not just a
-runtime detail.
+On a module axis, "done" in `hedgehog status` means every intent completed
+every layer. Concurrency pays off only there: independent intents'
+layer tasks are claimed together when the scheduler's conflict predicate
+clears them, while a linear chain has one task ready at a time, so
+`hedgehog claim --count N` returns 1. That is a factor in
+`hedgehog-core-design`'s Step 4 choice.
 
 ## The Loop
 
-Run the cycle in `hedgehog-orchestrating`'s "The cycle". On this core:
-
-- **Dispatch** each packet to a `layer-eng` subagent, with the reminder
-  to read `.hedgehog/core-design.md` for what its layer owns. Build the
-  packet inline only on the conditions "The cycle" step 2 lists.
-- **Intent and debt.** "What the packet carries forward" applies as
-  written.
+Run `hedgehog-orchestrating`'s "The cycle", dispatching each packet to a
+`layer-eng` subagent with the reminder to read `.hedgehog/core-design.md`
+for what its layer owns.
 
 ### Consecutive confirmed no-ops
 
-When a module-axis intent's real work is confined to a known subset of
-layers, and several remaining layers in the fan-out are obviously
-no-ops for it — their scope glob plainly doesn't overlap the intent's
-touched files or module, judged from the module name and packet alone —
-move through claim and verify for that run of consecutive no-ops in a
-tighter loop: claim the next one, confirm nothing applies, verify, and
-move straight to the next, without re-reading the full STATUS/INTENT/
-RELEVANT RULES/ALLOWED SCOPE packet fresh for each one. The
-scope-irrelevance judgment doesn't change layer to layer once it's
-established for this intent.
-
-This is a sanctioned shortcut, not a workaround — it applies only once a
-layer's irrelevance is genuinely obvious, and stops the moment it isn't.
-The scope gate and the commit-per-layer audit trail are unchanged for
-every layer: a no-op still goes through `hedgehog claim` and `hedgehog
-verify` like any other, and a no-op found this way is still reported per
-the packet's HONESTY rules, never silently skipped. The moment a claimed
-layer turns out not to be a no-op, drop back to reading its packet in
-full before acting on it.
+When a module-axis intent's real work is confined to a subset of layers
+and several remaining layers are obvious no-ops for it (their scope glob
+plainly doesn't overlap its files or module, judged from the module name
+and packet), claim, confirm nothing applies, and verify each in a tighter
+loop, without re-reading the full packet for every one. The judgment holds
+across the intent's run of no-ops and stops the moment a layer isn't one,
+which means reading its packet in full. Every no-op still goes through
+`hedgehog claim` and `hedgehog verify`, and is reported per the packet's
+HONESTY rules.
 
 ## Intra-layer conventions
 
-This core's stack varies by project, so the conventions inside a layer
-come from two places rather than a fixed table: the stack's own idioms (a
-Rust project's error handling is `Result`, a TypeScript project's is
-thrown typed errors), and whatever the earlier layers already established
-on disk. Read before writing, and stay consistent with what's there.
-
-Three hold on every authored core regardless of stack:
-
-- **A layer owns one artifact, reached through the interface the
-  rationale file named.** The layer below is consumed through that
-  interface, not reached around — the boundary is what makes the layer
-  independently verifiable.
-- **Errors carry their meaning.** A failure surfaces as the stack's
-  idiomatic typed failure with a domain-meaningful name, not a bare
-  string or a silent empty return a caller has to guess at.
-- **Each layer's tests live inside that layer's scope** and run under its
-  own `verify` command. Test depth follows `hedgehog-orchestrating`'s
-  "Test-depth and review rule".
+Conventions inside a layer come from the stack's own idioms (`Result` in
+Rust, thrown typed errors in TypeScript) and from what earlier layers
+established on disk. Two hold on every authored core: the layer below is
+consumed through the interface the rationale file named, and a failure
+surfaces as the stack's idiomatic typed failure with a domain-meaningful
+name, never a bare string or a silent empty return. Each layer's tests live
+inside its scope and run under its own `verify` command.
 
 ## Friction log
 
-`hedgehog-orchestrating`'s "Friction log" applies. An authored core's own
-layer sequence is a live subject for it: a layer that keeps needing scope
-it doesn't have, or two layers that are always touched together, is
-design feedback worth recording even when the Correction Protocol
-resolves the immediate case.
+An authored core's own layer sequence is a live subject for it: a layer
+that keeps needing scope it doesn't have, or two layers always touched
+together, is design feedback worth recording.
 
 ## Correction Protocol
 
-`hedgehog-orchestrating`'s "Correction Protocol" and its "Post-build
-entry" apply, including "Narrow out-of-scope fix". On this core, that
-narrow path is also how a later intent adds one small case or entry to an
-earlier, already-`complete` layer's file (see `hedgehog-core-design`'s
-fan-in dispatcher file guidance for when a locked file structurally needs
-this).
+`hedgehog-orchestrating`'s "Correction Protocol", "Post-build entry", and
+"Narrow out-of-scope fix" apply. On this core the narrow path is also how a
+later intent adds one small case or entry to an earlier `complete` layer's
+file (`hedgehog-core-design`'s fan-in dispatcher guidance says when a locked
+file needs this).
 
-When the correction is to the **layer sequence itself**, `.hedgehog/
-core.yaml` and the rationale file are locked outside that path: stop, say
-what the design got wrong, and hand to `planner`. After `planner` changes
-`core.yaml`, run `hedgehog plan --recompile` (see "core.yaml vs. the
-packet" above); tasks it refuses are fixed forward through the protocol.
+A correction to the layer sequence itself stops: say what the design got
+wrong and hand to `planner`, since `.hedgehog/core.yaml` and the rationale
+file are locked. After `planner` changes `core.yaml`, run `hedgehog plan
+--recompile` (above); tasks it refuses are fixed forward through the
+protocol.
 
 ## Layer Transition Checks
 
@@ -174,25 +124,12 @@ the mechanical gate can't: whether the layer boundary the rationale file
 described actually held, and whether the interfaces between layers stayed
 the ones that were designed.
 
-## Rules
-
-- **A wrong layer gets fixed at its source** through the Correction
-  Protocol, not a downstream workaround.
-- **The layer's own `verify` command gates every commit.** Never weaken
-  it to clear a gate.
-- **Scope is the boundary.** A layer writes inside its ALLOWED SCOPE and
-  nowhere else; a change that needs to land elsewhere is a correction,
-  not a wider write.
-- **`.hedgehog/core.yaml` and the rationale file are locked.** Changing
-  anything is a `planner` decision through the Correction Protocol.
-
 ## Stop Condition
 
 `hedgehog-orchestrating`'s "Stop Condition" applies. On a module axis,
-"every task complete" means every intent through every layer, not the
-last layer completed once. `hedgehog boundary` is the check before
-`/clear` mid-build: on a module axis it exits 0 only when the last closed
-task completed every layer of its intent.
+"every task complete" means every intent through every layer, and
+`hedgehog boundary` exits 0 only when the last closed task completed every
+layer of its intent.
 
 **New scope** goes to `planner`'s Re-entry pass
 (`hedgehog-planning-intake`), compiled through the layer sequence
