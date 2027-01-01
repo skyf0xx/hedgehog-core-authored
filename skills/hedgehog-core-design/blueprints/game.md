@@ -35,91 +35,10 @@ and assert the outcome with no window open. It's also what makes replays,
 save files, and any future networking possible; a game whose rules mutate
 during rendering can never get those without a rewrite.
 
-## Libraries to start from
+## Libraries
 
-Read this section in Step 2 too: the engine row settles the stack. The
-rest is a shortlist, one default per need, so no layer hand-writes
-physics, pathfinding, noise, or post-processing. Take only the rows the
-brief calls for, and depart from a default for a named constraint.
-Package names are npm names unless marked.
-
-### Engine
-
-| The game is | Use |
-|---|---|
-| 2D, default | `pixi.js` (renderer only; the layers above own everything else) |
-| 2D built on scenes, tilemaps, and cameras (platformer, top-down RPG) | `phaser` |
-| 2D, tiny arcade or jam-sized | `littlejsengine` |
-| 3D, default | `three` |
-| 3D inside a React app | `@react-three/fiber` + `@react-three/drei` |
-| 3D needing an engine's built-in GUI, inspector, and asset system | `@babylonjs/core`, or `playcanvas` |
-
-### Rules and simulation (`state`, `systems`)
-
-These run in Node, so the layer's tests need no browser.
-
-| Need | Default | Instead, when |
-|---|---|---|
-| Physics | `@dimforge/rapier2d-deterministic-compat`, `@dimforge/rapier3d-deterministic-compat` | plain overlap checks are enough → write them, no engine |
-| Seeded randomness | `pure-rand` (import from its subpaths; it has no root export) | |
-| Many entities with mixed behavior | `koota` | a few entity types → plain typed objects |
-| Grid pathfinding, field of view, dungeon maps | `rot-js` | movement over a graph of waypoints → `ngraph.path` |
-| 3D navigation mesh | `navcat` | |
-| Terrain and noise | `simplex-noise`, given a seeded random function | |
-| Tile-pattern map generation | `wavefunctioncollapse`, given a seeded random function (it defaults to `Math.random`) | |
-
-### Look (`render`)
-
-| Need | Default | Instead, when |
-|---|---|---|
-| Bloom, depth of field, color grading (3D) | `postprocessing` | 2D → `pixi-filters` |
-| Ambient occlusion (3D) | `n8ao` | |
-| Particles and effects (3D) | `three.quarks` | a ready-made spell or explosion → copy the one effect from GitHub `00vchannel/00GameDevs-VFX-Library` (MIT) |
-| Camera | `camera-controls` | |
-| Raycasts against heavy meshes | `three-mesh-bvh` | |
-| Trees | `@dgreenheck/ez-tree` | |
-| Gaussian-splat scenes | `@sparkjsdev/spark` | |
-| Large tilemaps (PixiJS) | `@pixi/tilemap` | |
-| Menus, health bars, UI motion | `animejs` | |
-
-Post-processing, lighting, and hit feedback (shake, flash, particles,
-sound) do most of the work of making a game look finished. Plan them as
-intents; a game that only draws correct state looks like a prototype.
-
-### Input, sound, multiplayer, shipping
-
-| Need | Default | Instead, when |
-|---|---|---|
-| Touch joystick | `nipplejs` | |
-| Synthesized sound effects, no audio files | `zzfx` | |
-| Music and recorded sound | `howler` | PixiJS → `@pixi/sound`; Phaser has its own |
-| Multiplayer with an authoritative server | `colyseus` + `@colyseus/sdk` | casual play between trusted peers, no game server → `trystero`; turn-based → `boardgame.io` |
-| Level editor | Tiled or LDtk (desktop apps), exporting JSON the `assets` layer validates | |
-| 3D model optimization | `@gltf-transform/cli` | |
-| Live tuning panel, development only | `tweakpane` | |
-| One self-contained HTML file | `vite-plugin-singlefile` | |
-| App stores | `@capacitor/core` | |
-
-### Using the list
-
-- **Record each pick** in `core-design.md`, with the layer that owns it.
-  `layer-eng` reads it there before writing code.
-- **Install the picks together at bootstrap.** Three.js add-ons pin a
-  range of `three`, and some lag its latest release. On a peer conflict,
-  move `three` to a version every pick accepts or drop the add-on; never
-  force the install.
-- **Check the license** before adding anything off this list. LYGIA, a
-  popular shader library, is free for noncommercial use only.
-- **Keep browser-only packages out of `state` and `systems`.** `phaser`,
-  `zzfx`, `nipplejs`, `@pixi/sound`, and `@dgreenheck/ez-tree` throw when
-  imported without a window or audio device, which breaks headless tests.
-- **Step physics at a fixed timestep and pass the seed in.** `Math.random`
-  or a frame-time delta inside `state` or `systems` ends determinism.
-- **On Phaser, Babylon.js, or PlayCanvas, choose who owns physics.**
-  Built-in physics runs inside the engine; keep the rules in `state`
-  testable without it, or use Rapier in `systems`.
-- **Treat network messages as intents**, entering where `input` does, so
-  `state` never knows whether a move was local or remote.
-
-Two projects are worth reading, not installing: `phoboslab/q1k3` (a
-minimal first-person shooter) and `PavelDoGreat/WebGL-Fluid-Simulation`.
+Read the shared `game-libraries` skill in Step 2, since its engine table
+settles the stack, and again here. Its rules and simulation picks belong
+to `state` and `systems`, its look picks to `render`, and network messages
+enter where `input` does. Record each pick in `core-design.md` with the
+layer that owns it; `layer-eng` reads it there.
